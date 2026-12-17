@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111111">
+<title>Броски — баскетбольная статистика</title>
+<style>
+:root{color-scheme:dark;--bg:#111;--panel:#1d1d1f;--line:#303033;--muted:#a1a1a6;--text:#f5f5f7;--blue:#1685ff;--green:#35c879;--red:#ff5c5c}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;padding:24px 16px calc(36px + env(safe-area-inset-bottom));}
+main{max-width:720px;margin:0 auto}
+h1{font-size:32px;margin:8px 0 4px}
+.sub{color:var(--muted);margin:0 0 28px}
+h2{font-size:22px;margin:26px 0 14px}
+input,textarea,button{font:inherit}
+input,textarea{width:100%;background:#151517;border:1px solid var(--line);border-radius:13px;color:var(--text);padding:13px;outline:none;min-width:0}
+input:focus,textarea:focus{border-color:var(--blue)}
+label{display:block;color:var(--muted);font-size:13px;margin:0 0 7px}
+.meta{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:20px 0}
+.zone{border:1px solid var(--line);border-radius:16px;padding:13px;margin:10px 0}
+.zonehead{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+.zonehead input{font-weight:650}
+.remove{border:0;background:transparent;color:var(--muted);font-size:24px;padding:0 5px;cursor:pointer}
+.fields{display:grid;grid-template-columns:1fr 1fr 86px;gap:9px;align-items:end}
+.percent{background:#202023;border-radius:12px;min-height:47px;display:flex;align-items:center;justify-content:center;font-weight:750;color:var(--green)}
+button{border:0;border-radius:13px;padding:14px 16px;cursor:pointer;font-weight:650}
+.primary{background:#f2f2f2;color:#111}
+.secondary{background:#242427;color:var(--text);border:1px solid var(--line)}
+.danger{background:transparent;color:var(--red)}
+.full{width:100%;margin-top:10px}
+.summary{background:var(--panel);border-radius:18px;padding:18px;margin-top:18px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:15px}
+.big{font-size:30px;font-weight:800;margin-top:4px}
+.muted{color:var(--muted);font-size:13px}
+.bar{height:9px;border-radius:99px;background:#38383b;overflow:hidden;margin-top:12px}
+.fill{height:100%;background:var(--green);width:0;transition:width .15s}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.history-item{border-top:1px solid var(--line);padding:12px 0}
+.history-item strong{display:block}
+.history-item small{color:var(--muted)}
+.history-item button{padding:7px 10px;margin-top:8px}
+.error{color:var(--red);font-size:12px;margin-top:8px}
+@media(max-width:420px){.fields{grid-template-columns:1fr 1fr 78px}.meta{gap:9px}}
+</style>
+</head>
+<body>
+<main>
+  <h1>Броски 🏀</h1>
+  <p class="sub">Статистика баскетбольных тренировок</p>
+
+  <section class="meta">
+    <div><label for="trainingName">Название тренировки</label><input id="trainingName" value="Тренировка" placeholder="Например, бросковая"></div>
+    <div><label for="trainingDate">Дата</label><input id="trainingDate" type="date"></div>
+  </section>
+
+  <h2>Зоны бросков</h2>
+  <div class="muted" style="display:grid;grid-template-columns:1fr 1fr 1fr 78px;gap:8px;padding:0 4px">
+    <span>Зона</span><span>Броски</span><span>Попадания</span><span>%</span>
+  </div>
+  <div id="zones"></div>
+  <button class="secondary full" id="addZone">＋ Добавить зону</button>
+
+  <div class="summary">
+    <h2 style="margin:0 0 16px">Общая статистика</h2>
+    <div class="stats">
+      <div><div class="muted">Всего бросков</div><div class="big" id="totalShots">0</div></div>
+      <div><div class="muted">Попаданий</div><div class="big" id="totalHits">0</div></div>
+    </div>
+    <div class="muted" style="margin-top:18px">Общий процент попаданий</div>
+    <div class="big" id="totalPct" style="color:var(--green)">0.0%</div>
+    <div class="bar"><div class="fill" id="progress"></div></div>
+  </div>
+
+  <div style="margin-top:18px">
+    <label for="note">Заметка</label>
+    <textarea id="note" rows="3" placeholder="Самочувствие, зал, что стоит улучшить..."></textarea>
+  </div>
+  <div class="actions">
+    <button class="primary" id="save">Сохранить тренировку</button>
+    <button class="secondary" id="copy">Скопировать</button>
+  </div>
+  <button class="danger full" id="reset">Очистить текущую тренировку</button>
+
+  <h2>История тренировок</h2>
+  <div id="history" class="muted">Пока нет сохранённых тренировок.</div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const today = new Date();
+const localDate = new Date(today.getTime() - today.getTimezoneOffset()*60000).toISOString().slice(0,10);
+$('trainingDate').value = localDate;
+let zones = [
+  {id:1,name:'Ближняя дистанция',shots:'',hits:''},
+  {id:2,name:'Средняя дистанция',shots:'',hits:''},
+  {id:3,name:'Трёхочковые',shots:'',hits:''},
+  {id:4,name:'Штрафные',shots:'',hits:''}
+];
+let nextId = 5;
+let history = [];
+try { history = JSON.parse(localStorage.getItem('basketballShotHistory') || '[]'); } catch(e) {}
+const safe = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num = v => Math.max(0,Math.floor(Number(v)||0));
+const pct = (h,s) => s ? (h/s*100).toFixed(1) : '0.0';
+
+function renderZones(){
+  $('zones').innerHTML = zones.map(z=>`
+    <div class="zone" data-id="${z.id}">
+      <div class="zonehead">
+        <input aria-label="Название зоны" class="zname" value="${safe(z.name)}" placeholder="Название зоны">
+        <button class="remove" title="Удалить зону" aria-label="Удалить зону">×</button>
+      </div>
+      <div class="fields">
+        <div><label>Броски</label><input class="zshots" type="number" min="0" step="1" inputmode="numeric" value="${safe(z.shots)}" placeholder="0"></div>
+        <div><label>Попадания</label><input class="zhits" type="number" min="0" step="1" inputmode="numeric" value="${safe(z.hits)}" placeholder="0"></div>
+        <div><label>Точность</label><div class="percent">${pct(Math.min(num(z.hits),num(z.shots)),num(z.shots))}%</div></div>
+      </div>
+      <div class="error" style="display:${z.shots!=='' && num(z.hits)>num(z.shots)?'block':'none'}">Попаданий не может быть больше бросков.</div>
+    </div>`).join('');
+  $('zones').querySelectorAll('.zone').forEach(card=>{
+    const id = Number(card.dataset.id);
+    const update = () => {
+      const z = zones.find(x=>x.id===id);
+      z.name = card.querySelector('.zname').value;
+      z.shots = card.querySelector('.zshots').value;
+      z.hits = card.querySelector('.zhits').value;
+      card.querySelector('.percent').textContent = pct(Math.min(num(z.hits),num(z.shots)),num(z.shots))+'%';
+      card.querySelector('.error').style.display = z.shots!=='' && num(z.hits)>num(z.shots) ? 'block':'none';
+      renderStats();
+    };
+    card.querySelectorAll('input').forEach(el=>el.addEventListener('input',update));
+    card.querySelector('.remove').addEventListener('click',()=>{zones=zones.filter(z=>z.id!==id);renderZones();});
+  });
+  renderStats();
+}
+function totals(){
+  const shots=zones.reduce((a,z)=>a+num(z.shots),0);
+  const hits=zones.reduce((a,z)=>a+Math.min(num(z.hits),num(z.shots)),0);
+  return {shots,hits};
+}
+function renderStats(){
+  const {shots,hits}=totals();
+  $('totalShots').textContent=shots;
+  $('totalHits').textContent=hits;
+  $('totalPct').textContent=pct(hits,shots)+'%';
+  $('progress').style.width=(shots?hits/shots*100:0)+'%';
+}
+function renderHistory(){
+  if(!history.length){$('history').textContent='Пока нет сохранённых тренировок.';return;}
+  $('history').innerHTML=history.slice().reverse().map((h,i)=>`
+    <div class="history-item">
+      <strong>${safe(h.name)} — ${safe(h.date)}</strong>
+      <div>${h.hits}/${h.shots} попаданий · ${pct(h.hits,h.shots)}%</div>
+      <small>${h.zones.length} зон${h.note?' · '+safe(h.note):''}</small><br>
+      <button class="secondary" data-index="${history.length-1-i}">Загрузить</button>
+      <button class="danger" data-delete="${history.length-1-i}">Удалить</button>
+    </div>`).join('');
+  $('history').querySelectorAll('[data-index]').forEach(b=>b.addEventListener('click',()=>{
+    const h=history[Number(b.dataset.index)];
+    $('trainingName').value=h.name;$('trainingDate').value=h.date;$('note').value=h.note||'';
+    zones=h.zones.map(z=>({...z,id:nextId++}));renderZones();window.scrollTo({top:0,behavior:'smooth'});
+  }));
+  $('history').querySelectorAll('[data-delete]').forEach(b=>b.addEventListener('click',()=>{
+    history.splice(Number(b.dataset.delete),1);persist();renderHistory();
+  }));
+}
+function persist(){localStorage.setItem('basketballShotHistory',JSON.stringify(history));}
+$('addZone').addEventListener('click',()=>{zones.push({id:nextId++,name:'Новая зона',shots:'',hits:''});renderZones();});
+$('save').addEventListener('click',()=>{
+  if(zones.some(z=>num(z.hits)>num(z.shots))){alert('Исправь зоны, где попаданий больше, чем бросков.');return;}
+  const {shots,hits}=totals();
+  history.push({name:$('trainingName').value.trim()||'Тренировка',date:$('trainingDate').value||localDate,note:$('note').value,zones:zones.map(z=>({...z})),shots,hits});
+  persist();renderHistory();alert('Тренировка сохранена на этом устройстве.');
+});
+$('reset').addEventListener('click',()=>{
+  if(!confirm('Очистить все зоны и заметку в текущей тренировке?'))return;
+  zones=zones.map(z=>({...z,shots:'',hits:''}));$('note').value='';renderZones();
+});
+$('copy').addEventListener('click',async()=>{
+  const {shots,hits}=totals();
+  const text=`${$('trainingName').value}\nДата: ${$('trainingDate').value}\n`+
+    zones.map(z=>`${z.name}: ${num(z.hits)}/${num(z.shots)} (${pct(Math.min(num(z.hits),num(z.shots)),num(z.shots))}%)`).join('\n')+
+    `\nИтого: ${hits}/${shots} (${pct(hits,shots)}%)\n${$('note').value}`;
+  try{await navigator.clipboard.writeText(text);alert('Статистика скопирована.');}
+  catch(e){prompt('Скопируй статистику:',text);}
+});
+renderZones();renderHistory();
+</script>
+</body>
+</html>
